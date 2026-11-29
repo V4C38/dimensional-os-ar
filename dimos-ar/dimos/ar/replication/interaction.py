@@ -551,6 +551,11 @@ class InteractionCoordinator:
         self._revision += 1
         self._update_manipulation_busy(previous_busy)
 
+    def reserve_manipulation_admission(self) -> int:
+        # Keep new unowned commands ahead of a previous lease's tombstone.
+        self._revision += 1
+        return self._revision
+
     def manipulation_motion_pending(self, request_id: str) -> bool:
         return request_id in self._pending_arm_motion
 

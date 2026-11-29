@@ -3,7 +3,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -32,6 +32,49 @@ def arm_module():
     )
     assert result.status == "accepted"
     return module
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("action", "native", "body"), [
+    ("reset", "reset_joints", {"speed_scale": 0.5}),
+    ("stop", "cancel", {}),
+    ("open_gripper", "gripper", {"value": 1.0}),
+    ("close_gripper", "gripper", {"value": 0.0}),
+])
+async def test_agent_arm_commands_keep_actor_authority_and_manual_override(action, native, body):
+    module = _module_with_localization([])
+    module._capabilities = SimpleNamespace(supports=lambda _: True)
+    service = Mock()
+    service.has_client.side_effect = lambda client: client == "wearer"
+    service.submit_and_wait = AsyncMock(return_value={"status": "completed"})
+    module._manipulation_service = service
+    assert module._agent_service.begin_turn("wearer")
+    state = module._interaction_controller.state
+    state.connect("wearer")
+    state.confirm_native_mode("agent")
+    state.set_agent_busy(True)
+
+    assert (await module._agent_arm_command("wrong-actor", action, "arm"))["status"] == "rejected"
+    service.submit_and_wait.assert_not_awaited()
+    result = await module._agent_arm_command("wearer", action, "arm")
+    assert result["status"] == "completed"
+    request, actor = service.submit_and_wait.await_args.args
+    assert actor == "wearer" and request.action == native and request.group_id == "arm"
+    assert request.payload["authority_epoch"] == state.epoch
+    assert request.payload["authority_lease"] is None
+    assert all(request.payload[key] == value for key, value in body.items())
+
+    # The same connected wearer can cancel from the normal manual UI even
+    # while the agent is busy and the reset receipt is still outstanding.
+    module._on_manipulation_request(
+        ManipulationRequest("manual-stop", "cancel", "arm", {"epoch": state.epoch}), "wearer", 0,
+    )
+    assert service.submit.call_args.args[0].request_id == "manual-stop"
+
+    state.confirm_native_mode("manual")
+    result = await module._agent_arm_command("wearer", action, "arm")
+    assert result["status"] == "rejected"
+    service.submit_and_wait.assert_awaited_once()
 
 
 def test_native_plan_uses_exact_canonical_shared_target():

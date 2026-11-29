@@ -601,6 +601,27 @@ class InteractionController:
     ) -> None:
         self._state.observe_manipulation_result(request, result)
 
+    async def command_agent_arm(
+        self, request: ManipulationRequest, client_id: str,
+    ) -> dict[str, Any]:
+        service = self._ports.manipulation()
+        if self._closed or service is None or not service.has_client(client_id):
+            return {"status": "rejected", "message": "Arm control unavailable"}
+        self._state.poll()
+        self.drain_retirements()
+        if request.action != "cancel" and (
+            self.mode_task is not None
+            or self._native_mode_uncertain
+            or self._ports.operation_stopped()
+        ):
+            return {"status": "rejected", "message": "Arm control unavailable"}
+        admitted = admit_manipulation(
+            request, client_id, self._state, agent_turn=True,
+        )
+        if not isinstance(admitted, ManipulationRequest):
+            return admitted
+        return await service.submit_and_wait(admitted, client_id)
+
     def handle_manipulation(
         self, request: ManipulationRequest, client_id: str, clock_offset: float
     ) -> None:

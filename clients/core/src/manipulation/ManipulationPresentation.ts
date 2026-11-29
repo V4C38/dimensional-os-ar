@@ -108,17 +108,13 @@ export function deriveManipulationSnapshot(
   const ready = canManipulate && !facts.planning && !facts.dragging;
   const hasDraft = facts.targetOffset || facts.gripperDraft;
   let activity = "Idle";
-  if (facts.readOnly) activity = "Recording";
-  else if (!facts.fresh) activity = "No feedback";
-  else if (facts.stopped) activity = "Stopped";
-  else if (facts.resetting) activity = "Resetting";
-  else if (facts.executing) activity = "Moving";
-  else if (facts.rejection) activity = shortManipulationStatus(facts.status);
-  else if (facts.followingSettled) activity = "Idle";
-  else if (facts.runtimeMessage)
-    activity = shortManipulationStatus(facts.runtimeMessage);
-  else if (facts.following && facts.targetOffset) activity = "Moving";
-  else if (facts.selected && hasDraft) activity = "Planning";
+  if (facts.stopped) activity = "Stopped";
+  else if (!facts.readOnly && facts.fresh && (facts.resetting ||
+      facts.executing || (facts.following && !facts.followingSettled && facts.targetOffset))) {
+    activity = "Executing";
+  } else if (!facts.readOnly && facts.fresh && facts.planning) {
+    activity = "Planning";
+  }
   return Object.freeze({
     targetOffset: facts.targetOffset,
     hasDraft,

@@ -29,10 +29,13 @@ export function armMaterial(): THREE.ShaderMaterial {
 }
 
 
-export function visualProfile(model: ManipulationModel): { rootMeshRotationY: number } {
+export function visualProfile(model: ManipulationModel): { rootMeshRotationY: number; modelHeightM: number } {
   if (model.visual_profile !== undefined && model.visual_profile !== "openyam")
     throw new Error(`Unsupported manipulation visual profile: ${model.visual_profile}`);
-  return { rootMeshRotationY: Math.PI / 2 };
+  return {
+    rootMeshRotationY: Math.PI / 2,
+    modelHeightM: model.visual_profile === "openyam" ? 0.10 : 0,
+  };
 }
 
 
@@ -71,6 +74,7 @@ export class ManipulationModelRenderer {
     if (this.disposed) return;
     this.clear();
     this.model = model;
+    this.object.position.y = visualProfile(model).modelHeightM;
     const generation = ++this.assetGeneration;
     this.load(model, generation);
   }

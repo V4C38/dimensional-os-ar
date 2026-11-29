@@ -181,19 +181,20 @@ import { SpecsCameraStream } from "../../Assets/Scripts/DimOSSpecsClient/localiz
 import { RobotSelection } from "DimOSARClient.lspkg/Scripts/DimOSARClient/robot/RobotPresentation";
 import { setMockTime } from "../setup/lens-globals";
 
-it("reads selection eligibility and listening/responding activity from portable owners", () => {
+it("keeps robot state separate from speech activity and selection eligibility", () => {
   vi.spyOn(SpecsCameraStream, "getInstance").mockReturnValue({ previewTexture: () => null } as any);
   const presenter = new UIPresenter(), selection = new RobotSelection();
   const view = { connection: "ready", hello: { robot: { display_name: "Go2" } }, nav: null,
     state: { agent: { idle: true } }, capabilities: null, hasTrackingOrigin: true };
-  const voice = { asrRunning: true, snapshot: () => ({ status: "Listening" }) };
+  let speechStatus = "Listening";
+  const voice = { asrRunning: true, snapshot: () => ({ status: speechStatus }) };
   Object.assign(presenter, { setupFlow: { completed: true }, deps: { selection,
     session: { view: () => view }, episode: { view: () => ({ phase: "idle" }), timing: () => ({}) },
     speechController: voice, tts: { isPlaying: false } } });
-  expect(presenter.snapshot()).toMatchObject({ robotSelectable: false, robotSelected: false, activity: "Listening" });
+  expect(presenter.snapshot()).toMatchObject({ robotSelectable: false, robotSelected: false, activity: "Idle", speech: { status: "Listening" } });
   selection.setEligible(true); selection.setSelected(true);
-  voice.asrRunning = false; (presenter as any).deps.tts.isPlaying = true;
-  expect(presenter.snapshot()).toMatchObject({ robotSelectable: true, robotSelected: true, activity: "Responding" });
+  voice.asrRunning = false; (presenter as any).deps.tts.isPlaying = true; speechStatus = "Responding";
+  expect(presenter.snapshot()).toMatchObject({ robotSelectable: true, robotSelected: true, activity: "Idle", speech: { status: "Responding" } });
   selection.setEligible(false);
   expect(presenter.snapshot()).toMatchObject({ robotSelectable: false, robotSelected: false });
   vi.restoreAllMocks();

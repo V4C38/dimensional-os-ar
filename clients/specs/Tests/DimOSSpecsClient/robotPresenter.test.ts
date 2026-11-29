@@ -75,14 +75,17 @@ describe("robotDeadzoneRadiusCm", () => {
 });
 
 
-describe("activity survives pose presentation", () => {
+describe("robot state survives pose presentation and voice activity", () => {
   it.each([
-    ["Listening", true, false, true],
-    ["Responding", true, true, true],
-    ["Thinking", true, false, false],
-    ["Idle", false, false, true],
-    ["Stopped", true, true, false],
-  ] as const)("preserves %s through localized updates and labels a private sighting", (label, asrRunning, ttsPlaying, idle) => {
+    ["Idle", true, false, true, null, null],
+    ["Idle", true, true, true, null, null],
+    ["Idle", true, false, false, null, null],
+    ["Idle", false, false, true, null, null],
+    ["Stopped", true, true, false, "following_path", "planning"],
+    ["Executing", true, true, false, "following_path", null],
+    ["Planning", true, false, false, null, "planning"],
+    ["Executing", false, false, true, null, "executing"],
+  ] as const)("preserves %s through localized updates and labels a private sighting", (label, asrRunning, ttsPlaying, idle, navState, execution) => {
     const presenter = new RobotPresenter();
     const text = { text: "", textFill: { color: null } };
     const worldVisuals = { labels: vi.fn((_title: string, status: string) => { text.text = status; }), setRobot: vi.fn(), reset: vi.fn(), setPickingEnabled: vi.fn() };
@@ -101,7 +104,9 @@ describe("activity survives pose presentation", () => {
     });
     const view = {
       connection: "ready", hello: { robot: GO2 },
-      nav: null, state: { agent: { idle }, safety: { stopped: label === "Stopped", can_resume: true } },
+      nav: navState ? { state: navState } : null,
+      manipulation: execution ? { execution } : null,
+      state: { agent: { idle }, safety: { stopped: label === "Stopped", can_resume: true } },
     } as unknown as ARModuleSessionState;
     const debugEnabled = false;
     const ctx = { debugEnabled };
